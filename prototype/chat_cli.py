@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from prototype.agent_loop import PROVIDERS, run_loop
+from prototype.agent_loop import run_loop
 
 
 def yn(prompt: str, default: bool = False) -> bool:
@@ -25,7 +25,7 @@ def yn(prompt: str, default: bool = False) -> bool:
 
 
 def choose_provider() -> str:
-    options = list(PROVIDERS.keys())
+    options = ["local", "themealdb", "spoonacular", "edamam"]
     print("\nChoose provider:")
     for idx, opt in enumerate(options, start=1):
         print(f"  {idx}. {opt}")

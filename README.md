@@ -7,16 +7,6 @@ You now have two ways to run this project:
 
 ---
 
-## Dependencies
-
-- **Python 3.10+** (uses standard-library only).
-- **No pip packages are required** for local/offline mode.
-- Internet providers and LLM features require API keys via environment variables (see API matrix below).
-
-Optional: use a virtualenv, but `pip install -r requirements.txt` is not required for this prototype.
-
----
-
 ## 1) Quick test (works offline)
 
 Run this first to verify everything is wired correctly:
@@ -46,7 +36,7 @@ python3 prototype/chat_cli.py
 What happens in the interface:
 
 - You type what you want to cook.
-- You choose provider (`local`, `themealdb`, `spoonacular`, `edamam`, `foodkg`).
+- You choose provider (`local`, `themealdb`, `spoonacular`, `edamam`).
 - You choose whether to enable LLM rerank / LLM invariants / LLM decision.
 - The tool prints the **deep research loop outcome**:
   - fetched/selected candidates,
@@ -81,7 +71,7 @@ python3 prototype/agent_loop.py \
 
 ## Feature flags
 
-- `--provider {local,themealdb,spoonacular,edamam,foodkg}`
+- `--provider {local,themealdb,spoonacular,edamam}`
 - `--llm-rerank`
 - `--llm-invariants`
 - `--llm-decision`
@@ -98,40 +88,15 @@ python3 prototype/agent_loop.py \
 | `--provider themealdb` | none | Internet search on free TheMealDB API (simple schema). |
 | `--provider spoonacular` | `SPOONACULAR_API_KEY` | Rich recipe structure + ingredients/instructions for deeper analysis. |
 | `--provider edamam` | `EDAMAM_APP_ID`, `EDAMAM_APP_KEY` | Broad web recipe metadata and ingredient lines. |
-| `--provider foodkg` | none | Public FoodKG SPARQL search (recipe labels + ingredient graph links). |
 | `--llm-rerank` | `OPENAI_API_KEY` | LLM ranking of recipe candidates. |
 | `--llm-invariants` | `OPENAI_API_KEY` | LLM extraction of execution invariants + evidence/confidence. |
 | `--llm-decision` | `OPENAI_API_KEY` | LLM stop/expand decision logic. |
 
 ---
 
-## Setting API keys
-
-macOS/Linux:
-
-```bash
-export SPOONACULAR_API_KEY="your_key_here"
-export EDAMAM_APP_ID="your_app_id"
-export EDAMAM_APP_KEY="your_app_key"
-export OPENAI_API_KEY="your_openai_key"
-```
-
-Windows PowerShell:
-
-```powershell
-$env:SPOONACULAR_API_KEY="your_key_here"
-$env:EDAMAM_APP_ID="your_app_id"
-$env:EDAMAM_APP_KEY="your_app_key"
-$env:OPENAI_API_KEY="your_openai_key"
-```
-
-Note: the Spoonacular adapter authenticates with the `x-api-key` header (not by printing your key in the URL), while still using the official `recipes/complexSearch` endpoint.
-
----
-
 ## Minimal architecture in code
 
-- **Providers**: local, TheMealDB, Spoonacular, Edamam, FoodKG.
+- **Providers**: local, TheMealDB, Spoonacular, Edamam.
 - **Reranking**: lexical baseline + optional LLM reranking.
 - **Invariant extraction**: heuristic baseline + optional LLM extractor.
 - **Reconciliation**: consensus / optional / contradictions.
@@ -141,4 +106,3 @@ Note: the Spoonacular adapter authenticates with the `x-api-key` header (not by 
 
 - This is a prototype for workflow validation.
 - In production add retries, rate-limit guards, caching, schema validation, observability, and legal-compliance controls per provider.
-- If an internet provider is unreachable (for example proxy/tunnel `403`), the CLI now returns JSON with `provider_warning` instead of crashing, so the loop still executes and you can switch/refine providers.

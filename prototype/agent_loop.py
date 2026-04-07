@@ -65,10 +65,6 @@ API_REQUIREMENTS = {
         "required_env": [],
         "notes": "Free API; simpler schema and smaller corpus.",
     },
-    "foodkg": {
-        "required_env": [],
-        "notes": "Public SPARQL endpoint for FoodKG recipe graph search.",
-    },
     "openai": {
         "required_env": ["OPENAI_API_KEY"],
         "notes": "Needed for llm-rerank, llm-invariants, and llm-decision flags.",
@@ -158,13 +154,14 @@ def provider_spoonacular(query: str, limit: int = 20) -> list[RecipeCandidate]:
     base = "https://api.spoonacular.com/recipes/complexSearch"
     params = urllib.parse.urlencode(
         {
+            "apiKey": api_key,
             "query": query,
             "number": min(limit, 10),
             "addRecipeInformation": "true",
             "fillIngredients": "true",
         }
     )
-    data = _get_json(f"{base}?{params}", headers={"x-api-key": api_key})
+    data = _get_json(f"{base}?{params}")
     out = []
     for row in data.get("results", []):
         ingredients = [x.get("original", "") for x in row.get("extendedIngredients", []) if x.get("original")]
@@ -219,53 +216,11 @@ def provider_edamam(query: str, limit: int = 20) -> list[RecipeCandidate]:
     return out
 
 
-def provider_foodkg(query: str, limit: int = 20) -> list[RecipeCandidate]:
-    endpoint = "https://inciteprojects.idea.rpi.edu/foodkg/namespace/kb/sparql"
-    escaped_query = query.replace('"', '\\"')
-    sparql = f"""
-PREFIX recipe-kg: <http://idea.rpi.edu/heals/kb/>
-PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
-SELECT ?recipe ?label (GROUP_CONCAT(DISTINCT ?ingredientText;separator=" || ") AS ?ingredients)
-WHERE {{
-  ?recipe rdfs:label ?label .
-  FILTER(CONTAINS(LCASE(STR(?label)), LCASE("{escaped_query}")))
-  OPTIONAL {{
-    ?recipe recipe-kg:uses ?ingredient .
-    OPTIONAL {{ ?ingredient rdfs:label ?ingredientLabel . }}
-    BIND(COALESCE(?ingredientLabel, STR(?ingredient)) AS ?ingredientText)
-  }}
-}}
-GROUP BY ?recipe ?label
-LIMIT {max(1, min(limit, 50))}
-""".strip()
-    params = urllib.parse.urlencode({"query": sparql, "format": "application/sparql-results+json"})
-    data = _get_json(
-        f"{endpoint}?{params}",
-        headers={"Accept": "application/sparql-results+json"},
-    )
-
-    out = []
-    for row in data.get("results", {}).get("bindings", []):
-        ing_blob = row.get("ingredients", {}).get("value", "")
-        ingredients = [x.strip() for x in ing_blob.split(" || ") if x.strip()]
-        out.append(
-            RecipeCandidate(
-                recipe_id=row.get("recipe", {}).get("value", "unknown"),
-                title=row.get("label", {}).get("value", ""),
-                ingredients=ingredients,
-                steps=[],
-                source="foodkg",
-            )
-        )
-    return out
-
-
 PROVIDERS = {
     "local": provider_local,
     "themealdb": provider_themealdb,
     "spoonacular": provider_spoonacular,
     "edamam": provider_edamam,
-    "foodkg": provider_foodkg,
 }
 
 
@@ -492,16 +447,11 @@ def llm_decision(query: str, reconciled: dict[str, Any], model: str) -> tuple[st
 
 def run_loop(args: argparse.Namespace) -> dict[str, Any]:
     provider_fn = PROVIDERS[args.provider]
-    provider_warning: str | None = None
 
-    try:
-        if args.provider == "local":
-            fetched = provider_fn(args.query, Path(args.input), args.fetch_k)
-        else:
-            fetched = provider_fn(args.query, args.fetch_k)
-    except Exception as exc:  # noqa: BLE001
-        fetched = []
-        provider_warning = f"{args.provider} provider request failed: {exc}"
+    if args.provider == "local":
+        fetched = provider_fn(args.query, Path(args.input), args.fetch_k)
+    else:
+        fetched = provider_fn(args.query, args.fetch_k)
 
     for cand in fetched:
         cand.score = lexical_score(args.query, cand)
@@ -525,9 +475,6 @@ def run_loop(args: argparse.Namespace) -> dict[str, Any]:
         decision, reason = llm_decision(args.query, reconciled, args.model)
     else:
         decision, reason = heuristic_decision(reconciled, args.contradiction_threshold)
-    if provider_warning and not fetched:
-        decision = "expand_search"
-        reason = f"{reason}; {provider_warning}"
 
     iteration = LoopIterationResult(
         query=args.query,
@@ -544,7 +491,6 @@ def run_loop(args: argparse.Namespace) -> dict[str, Any]:
         "selected": [asdict(s) for s in selected],
         "reconciled": reconciled,
         "api_requirements": API_REQUIREMENTS,
-        "provider_warning": provider_warning,
     }
 
 
