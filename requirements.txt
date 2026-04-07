@@ -1,0 +1,2 @@
+# This prototype intentionally uses Python standard library only.
+# No third-party pip dependencies are required for local/offline runs.
